@@ -1,0 +1,83 @@
+version: "3.9"
+
+services:
+  # ─── HTTP Agent Service ───────────────────────────────────────────
+  http-agent-service:
+    build: ./http-agent
+    container_name: http-agent-service
+    ports:
+      - "8081:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/users
+      SPRING_DATASOURCE_USERNAME: user
+      SPRING_DATASOURCE_PASSWORD: pass
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_APPLICATION_NAME: http-agent
+    depends_on:
+      - db
+    networks:
+      - microservices-net
+
+  # ─── Scheduler Service ───────────────────────────────────────────
+  scheduler-service:
+    build: ./scheduler-service
+    container_name: scheduler-service
+    ports:
+      - "8082:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/orders
+      SPRING_DATASOURCE_USERNAME: user
+      SPRING_DATASOURCE_PASSWORD: pass
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_APPLICATION_NAME: scheduler-service
+    depends_on:
+      - db
+    networks:
+      - microservices-net
+
+  # ─── Discovery Eureka Service ───────────────────────────────────────────
+  discoveryeureka-service:
+    build:
+      context: .
+      dockerfile: discoveryeureka-service/Dockerfile
+    container_name: discoveryeureka-service
+    ports:
+      - "8761:8761"
+    networks:
+      - microservices-net
+
+  # ─── Gateway Service ─────────────────────────────────────────
+  gateway-service:
+    build: ./service-gateway
+    container_name: gateway-service
+    ports:
+      - "8080:8080"
+    environment:
+      USER_SERVICE_URL: http://http-agent:8080
+      ORDER_SERVICE_URL: http://scheduler-service:8080
+    depends_on:
+      - http-agent-service
+      - scheduler-service
+    networks:
+      - microservices-net
+
+  # ─── Shared Database ─────────────────────────────────────────
+  db:
+    image: postgres:15
+    container_name: postgres-db
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: users
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    networks:
+      - microservices-net
+
+# ─── Shared Volume and Network ────────────────────────────────
+volumes:
+  db_data:
+
+networks:
+  microservices-net:
+    driver: bridge
